@@ -135,6 +135,10 @@ pub(crate) fn extract_variable(acc: &mut Assists, ctx: &AssistContext<'_, '_>) -
         let to_extract = expr.syntax().syntax_element();
         (to_extract.clone()..=to_extract, expr, None)
     };
+    // Replacing a literal in a pattern with a name would introduce a binding.
+    if analysis.syntax().ancestors().any(|it| ast::Pat::can_cast(it.kind())) {
+        return None;
+    }
     let place = match to_replace.start() {
         NodeOrToken::Node(node) => node.clone(),
         NodeOrToken::Token(t) => t.parent()?,
@@ -971,6 +975,14 @@ fn foo() {
     #[test]
     fn dont_extract_in_pattern_with_selection() {
         check_assist_not_applicable(extract_variable, r#"fn foo() { [].map(|$0bar$0| bar + 1) } "#);
+    }
+
+    #[test]
+    fn dont_extract_literal_pattern_from_selected_match_arm() {
+        check_assist_not_applicable(
+            extract_variable,
+            r#"fn f(x: i32) -> i32 { match x { $00 => 10,$0 _ => 20 } }"#,
+        );
     }
 
     #[test]
